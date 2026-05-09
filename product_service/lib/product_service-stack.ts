@@ -1,26 +1,75 @@
 import * as cdk from 'aws-cdk-lib';
 import { Construct } from 'constructs';
-import * as lambda from 'aws-cdk-lib/aws-lambda-nodejs';
-import * as runtime from 'aws-cdk-lib/aws-lambda';
+import * as lambdaNodejs from 'aws-cdk-lib/aws-lambda-nodejs';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as apigateway from 'aws-cdk-lib/aws-apigateway';
+import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 
 export class ProductServiceStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
     super(scope, id, props);
 
-    const getProductsListLambda = new lambda.NodejsFunction(this, 'GetProductsListLambda', {
-      functionName: 'getProductsList',
-      runtime: runtime.Runtime.NODEJS_20_X,
-      entry: 'src/handlers/get-products-list.ts',
-      handler: 'handler',
-    });
+    const productsTable = dynamodb.Table.fromTableName(
+      this,
+      'ProductsTable',
+      'products',
+    );
 
-    const getProductsByIdLambda = new lambda.NodejsFunction(this, 'GetProductsByIdLambda', {
-      functionName: 'getProductsById',
-      runtime: runtime.Runtime.NODEJS_20_X,
-      entry: 'src/handlers/get-products-by-id.ts',
-      handler: 'handler',
-    });
+    const stocksTable = dynamodb.Table.fromTableName(
+      this,
+      'StocksTable',
+      'stocks',
+    );
+
+    const commonLambdaProps = {
+      runtime: lambda.Runtime.NODEJS_20_X,
+      environment: {
+        PRODUCTS_TABLE_NAME: 'products',
+        STOCKS_TABLE_NAME: 'stocks',
+      },
+    };
+
+    const getProductsListLambda = new lambdaNodejs.NodejsFunction(
+      this,
+      'GetProductsListLambda',
+      {
+        functionName: 'getProductsList',
+        entry: 'src/handlers/get-products-list.ts',
+        handler: 'handler',
+        ...commonLambdaProps,
+      },
+    );
+
+    const getProductsByIdLambda = new lambdaNodejs.NodejsFunction(
+      this,
+      'GetProductsByIdLambda',
+      {
+        functionName: 'getProductsById',
+        entry: 'src/handlers/get-products-by-id.ts',
+        handler: 'handler',
+        ...commonLambdaProps,
+      },
+    );
+
+    const createProductLambda = new lambdaNodejs.NodejsFunction(
+      this,
+      'CreateProductLambda',
+      {
+        functionName: 'createProduct',
+        entry: 'src/handlers/create-product.ts',
+        handler: 'handler',
+        ...commonLambdaProps,
+      },
+    );
+
+    productsTable.grantReadData(getProductsListLambda);
+    stocksTable.grantReadData(getProductsListLambda);
+
+    productsTable.grantReadData(getProductsByIdLambda);
+    stocksTable.grantReadData(getProductsByIdLambda);
+
+    productsTable.grantWriteData(createProductLambda);
+    stocksTable.grantWriteData(createProductLambda);
 
     const api = new apigateway.RestApi(this, 'ProductServiceApi', {
       restApiName: 'Product Service',
@@ -28,7 +77,7 @@ export class ProductServiceStack extends cdk.Stack {
       defaultCorsPreflightOptions: {
         allowOrigins: apigateway.Cors.ALL_ORIGINS,
         allowMethods: apigateway.Cors.ALL_METHODS,
-        allowHeaders: ['Content-Type', 'Authorization'],
+        allowHeaders: apigateway.Cors.DEFAULT_HEADERS,
       },
     });
 
@@ -37,6 +86,16 @@ export class ProductServiceStack extends cdk.Stack {
     products.addMethod(
       'GET',
       new apigateway.LambdaIntegration(getProductsListLambda),
+    );
+
+    products.addMethod(
+      'POST',
+      new apigateway.LambdaIntegration(createProductLambda),
+    );
+
+    products.addMethod(
+      'PUT',
+      new apigateway.LambdaIntegration(createProductLambda),
     );
 
     const product = products.addResource('{productId}');
