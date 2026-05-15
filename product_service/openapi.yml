@@ -17,6 +17,34 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Product'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      summary: Create product
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductRequest'
+            example:
+              title: Test Product
+              description: Created from Swagger
+              price: 100
+              count: 10
+      responses:
+        '201':
+          description: Created product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
   /products/{productId}:
     get:
       summary: Get product by id
@@ -24,21 +52,22 @@ paths:
         - name: productId
           in: path
           required: true
+          description: Product id
           schema:
             type: string
+          example: '1'
       responses:
         '200':
-          description: Product
+          description: Product found
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Product'
         '404':
-          description: Product not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
 components:
   schemas:
     Product:
@@ -48,6 +77,7 @@ components:
         - title
         - description
         - price
+        - count
       properties:
         id:
           type: string
@@ -61,12 +91,64 @@ components:
         price:
           type: number
           example: 799
-        image:
-          type: string
-          example: https://via.placeholder.com/300
-    Error:
+        count:
+          type: integer
+          example: 5
+
+    CreateProductRequest:
       type: object
+      required:
+        - title
+        - description
+        - price
+        - count
+      properties:
+        title:
+          type: string
+          example: Test Product
+        description:
+          type: string
+          example: Created from POST request
+        price:
+          type: number
+          example: 100
+        count:
+          type: integer
+          example: 10
+
+    ErrorResponse:
+      type: object
+      required:
+        - message
       properties:
         message:
           type: string
           example: Product not found
+
+  responses:
+    BadRequest:
+      description: Invalid product data
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: Invalid product data
+
+    NotFound:
+      description: Product not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: Product not found
+
+    InternalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: Internal server error

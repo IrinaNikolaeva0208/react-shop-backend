@@ -8,6 +8,7 @@
     "build": "tsc",
     "watch": "tsc -w",
     "test": "jest",
+    "db:fill": "ts-node scripts/fill-tables.ts",
     "cdk": "cdk",
     "cdk:bootstrap": "cdk bootstrap --profile my-account",
     "cdk:synth": "cdk synth --profile my-account",
