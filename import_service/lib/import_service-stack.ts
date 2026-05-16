@@ -1,0 +1,91 @@
+import * as cdk from 'aws-cdk-lib';
+import { Construct } from 'constructs';
+import * as lambdaNodejs from 'aws-cdk-lib/aws-lambda-nodejs';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as apigateway from 'aws-cdk-lib/aws-apigateway';
+import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as s3Notifications from 'aws-cdk-lib/aws-s3-notifications';
+
+export class ImportServiceStack extends cdk.Stack {
+  constructor(scope: Construct, id: string, props?: cdk.StackProps) {
+    super(scope, id, props);
+
+    const importBucketName =
+      this.node.tryGetContext('importBucketName') ?? 'import-service-bucket-123';
+
+    const importBucket = s3.Bucket.fromBucketName(
+      this,
+      'ImportBucket',
+      importBucketName,
+    );
+
+    const importProductsFileLambda = new lambdaNodejs.NodejsFunction(
+      this,
+      'ImportProductsFileLambda',
+      {
+        functionName: 'importProductsFile',
+        runtime: lambda.Runtime.NODEJS_20_X,
+        entry: 'src/handlers/import-products-file.ts',
+        handler: 'handler',
+        environment: {
+          BUCKET_NAME: importBucket.bucketName,
+        },
+      },
+    );
+
+    const importFileParserLambda = new lambdaNodejs.NodejsFunction(
+      this,
+      'ImportFileParserLambda',
+      {
+        functionName: 'importFileParser',
+        runtime: lambda.Runtime.NODEJS_20_X,
+        entry: 'src/handlers/import-file-parser.ts',
+        handler: 'handler',
+      },
+    );
+
+    importBucket.grantPut(importProductsFileLambda);
+
+    importBucket.grantRead(importFileParserLambda);
+    importBucket.grantPut(importFileParserLambda);
+    importBucket.grantDelete(importFileParserLambda);
+
+    importBucket.addEventNotification(
+      s3.EventType.OBJECT_CREATED,
+      new s3Notifications.LambdaDestination(importFileParserLambda),
+      {
+        prefix: 'uploaded/',
+      },
+    );
+
+    const api = new apigateway.RestApi(this, 'ImportServiceApi', {
+      restApiName: 'Import Service',
+      description: 'Import Service API for AWS Shop',
+      defaultCorsPreflightOptions: {
+        allowOrigins: apigateway.Cors.ALL_ORIGINS,
+        allowMethods: apigateway.Cors.ALL_METHODS,
+        allowHeaders: apigateway.Cors.DEFAULT_HEADERS,
+      },
+    });
+
+    const importResource = api.root.addResource('import');
+
+    importResource.addMethod(
+      'GET',
+      new apigateway.LambdaIntegration(importProductsFileLambda),
+      {
+        requestParameters: {
+          'method.request.querystring.name': true,
+        },
+      },
+    );
+
+    new cdk.CfnOutput(this, 'ImportServiceApiUrl', {
+      value: api.url,
+    });
+
+    new cdk.CfnOutput(this, 'ImportServiceImportUrl', {
+      value: `${api.url}import`,
+    });
+  }
+}
