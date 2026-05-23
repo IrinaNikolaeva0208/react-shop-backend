@@ -4,6 +4,7 @@ import * as lambdaNodejs from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as apigateway from 'aws-cdk-lib/aws-apigateway';
 import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as sqs from 'aws-cdk-lib/aws-sqs';
 import * as s3Notifications from 'aws-cdk-lib/aws-s3-notifications';
 
 export class ImportServiceStack extends cdk.Stack {
@@ -12,6 +13,26 @@ export class ImportServiceStack extends cdk.Stack {
 
     const importBucketName =
       this.node.tryGetContext('importBucketName') ?? 'import-service-bucket-123';
+
+      const catalogItemsQueueArn =
+      this.node.tryGetContext('catalogItemsQueueArn');
+    
+    if (!catalogItemsQueueArn) {
+      throw new Error('catalogItemsQueueArn context value is required');
+    }
+    
+    const catalogItemsQueue = sqs.Queue.fromQueueArn(
+      this,
+      'CatalogItemsQueue',
+      catalogItemsQueueArn,
+    );
+
+    const catalogItemsQueueUrl =
+      this.node.tryGetContext('catalogItemsQueueUrl');
+
+    if (!catalogItemsQueueUrl) {
+      throw new Error('catalogItemsQueueUrl context value is required');
+    }
 
     const importBucket = s3.Bucket.fromBucketName(
       this,
@@ -41,8 +62,13 @@ export class ImportServiceStack extends cdk.Stack {
         runtime: lambda.Runtime.NODEJS_20_X,
         entry: 'src/handlers/import-file-parser.ts',
         handler: 'handler',
+        environment: {
+          SQS_QUEUE_URL: catalogItemsQueue.queueUrl,
+        },
       },
     );
+
+    catalogItemsQueue.grantSendMessages(importFileParserLambda);
 
     importBucket.grantPut(importProductsFileLambda);
 

@@ -9,9 +9,8 @@
     "test": "jest",
     "cdk:bootstrap": "cdk bootstrap --profile my-account",
     "cdk:synth": "cdk synth --profile my-account",
-    "cdk:deploy": "cdk deploy --profile my-account --require-approval never",
     "cdk:destroy": "cdk destroy --profile my-account --force",
-    "deploy": "npm run build && npm run cdk:deploy"
+    "cdk:deploy": "cdk deploy --profile my-account --require-approval never -c catalogItemsQueueArn=arn:aws:sqs:eu-north-1:657083456875:catalogItemsQueue -c catalogItemsQueueUrl=https://sqs.eu-north-1.amazonaws.com/657083456875/catalogItemsQueue"
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.161",
@@ -26,6 +25,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1047.0",
+    "@aws-sdk/client-sqs": "^3.1053.0",
     "@aws-sdk/s3-request-presigner": "^3.1047.0",
     "aws-cdk-lib": "^2.248.0",
     "constructs": "^10.5.0",

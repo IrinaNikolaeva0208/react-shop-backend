@@ -7,8 +7,12 @@ import {
 } from '@aws-sdk/client-s3';
 import csvParser from 'csv-parser';
 import { Readable } from 'stream';
+import { SendMessageCommand, SQSClient } from '@aws-sdk/client-sqs';
 
 const s3Client = new S3Client({});
+export const sqsClient = new SQSClient({});
+
+const SQS_QUEUE_URL = process.env.SQS_QUEUE_URL!;
 
 export const streamToRecords = (stream: Readable): Promise<Record<string, string>[]> => {
   return new Promise((resolve, reject) => {
@@ -71,7 +75,16 @@ export const handler = async (event: S3Event) => {
         throw new Error('S3 object body is not a readable stream');
       }
 
-      await streamToRecords(object.Body);
+      const records = await streamToRecords(object.Body);
+
+      for (const record of records) {
+        await sqsClient.send(
+          new SendMessageCommand({
+            QueueUrl: SQS_QUEUE_URL,
+            MessageBody: JSON.stringify(record),
+          }),
+        );
+      }
 
       await moveFileToParsed(bucket, key);
     } catch (error) {
