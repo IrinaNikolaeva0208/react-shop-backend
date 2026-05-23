@@ -4,6 +4,10 @@ import * as lambdaNodejs from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as apigateway from 'aws-cdk-lib/aws-apigateway';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
+import * as sqs from 'aws-cdk-lib/aws-sqs';
+import * as lambdaEventSources from 'aws-cdk-lib/aws-lambda-event-sources';
+import * as sns from 'aws-cdk-lib/aws-sns';
+import * as snsSubscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
 
 export class ProductServiceStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
@@ -104,6 +108,68 @@ export class ProductServiceStack extends cdk.Stack {
       'GET',
       new apigateway.LambdaIntegration(getProductsByIdLambda),
     );
+
+    const catalogItemsQueue = new sqs.Queue(this, 'CatalogItemsQueue', {
+      queueName: 'catalogItemsQueue',
+    });
+
+    const createProductTopic = new sns.Topic(this, 'CreateProductTopic', {
+      topicName: 'createProductTopic',
+    });
+
+    createProductTopic.addSubscription(
+      new snsSubscriptions.EmailSubscription('irina2002.nikolaeva@yandex.ru'),
+    );
+
+    createProductTopic.addSubscription(
+      new snsSubscriptions.EmailSubscription('nikolaev.mailer@gmail.com', {
+        filterPolicy: {
+          count: sns.SubscriptionFilter.numericFilter({
+            greaterThanOrEqualTo: 3,
+          }),
+        },
+      }),
+    );
+
+    const catalogBatchProcessLambda = new lambdaNodejs.NodejsFunction(
+      this,
+      'CatalogBatchProcessLambda',
+      {
+        functionName: 'catalogBatchProcess',
+        runtime: lambda.Runtime.NODEJS_20_X,
+        entry: 'src/handlers/catalog-batch-process.ts',
+        handler: 'handler',
+        environment: {
+          PRODUCTS_TABLE_NAME: 'products',
+          STOCKS_TABLE_NAME: 'stocks',
+          SNS_TOPIC_ARN: createProductTopic.topicArn,
+        },
+      },
+    );
+
+    catalogBatchProcessLambda.addEventSource(
+      new lambdaEventSources.SqsEventSource(catalogItemsQueue, {
+        batchSize: 5,
+      }),
+    );
+
+    catalogItemsQueue.grantConsumeMessages(catalogBatchProcessLambda);
+    createProductTopic.grantPublish(catalogBatchProcessLambda);
+
+    productsTable.grantWriteData(catalogBatchProcessLambda);
+    stocksTable.grantWriteData(catalogBatchProcessLambda);
+
+    new cdk.CfnOutput(this, 'CatalogItemsQueueUrl', {
+      value: catalogItemsQueue.queueUrl,
+    });
+    
+    new cdk.CfnOutput(this, 'CatalogItemsQueueArn', {
+      value: catalogItemsQueue.queueArn,
+    });
+    
+    new cdk.CfnOutput(this, 'CreateProductTopicArn', {
+      value: createProductTopic.topicArn,
+    });
 
     new cdk.CfnOutput(this, 'ProductServiceApiUrl', {
       value: api.url,
