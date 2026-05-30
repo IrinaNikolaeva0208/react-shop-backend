@@ -11,6 +11,28 @@ export class ImportServiceStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
     super(scope, id, props);
 
+    const basicAuthorizerArn = this.node.tryGetContext('basicAuthorizerArn');
+
+    if (!basicAuthorizerArn) {
+      throw new Error('basicAuthorizerArn context value is required');
+    }
+
+    const basicAuthorizerLambda = lambda.Function.fromFunctionArn(
+      this,
+      'BasicAuthorizerLambda',
+      basicAuthorizerArn,
+    );
+
+    const basicAuthorizer = new apigateway.TokenAuthorizer(
+      this,
+      'BasicAuthorizer',
+      {
+        handler: basicAuthorizerLambda,
+        identitySource: apigateway.IdentitySource.header('Authorization'),
+        authorizerName: 'basicAuthorizer',
+      },
+    );
+
     const importBucketName =
       this.node.tryGetContext('importBucketName') ?? 'import-service-bucket-123';
 
@@ -90,7 +112,13 @@ export class ImportServiceStack extends cdk.Stack {
       defaultCorsPreflightOptions: {
         allowOrigins: apigateway.Cors.ALL_ORIGINS,
         allowMethods: apigateway.Cors.ALL_METHODS,
-        allowHeaders: apigateway.Cors.DEFAULT_HEADERS,
+        allowHeaders: [
+          'Content-Type',
+          'Authorization',
+          'X-Amz-Date',
+          'X-Api-Key',
+          'X-Amz-Security-Token',
+        ],
       },
     });
 
@@ -100,6 +128,8 @@ export class ImportServiceStack extends cdk.Stack {
       'GET',
       new apigateway.LambdaIntegration(importProductsFileLambda),
       {
+        authorizer: basicAuthorizer,
+        authorizationType: apigateway.AuthorizationType.CUSTOM,
         requestParameters: {
           'method.request.querystring.name': true,
         },

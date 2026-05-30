@@ -10,7 +10,7 @@
     "cdk:bootstrap": "cdk bootstrap --profile my-account",
     "cdk:synth": "cdk synth --profile my-account",
     "cdk:destroy": "cdk destroy --profile my-account --force",
-    "cdk:deploy": "cdk deploy --profile my-account --require-approval never -c catalogItemsQueueArn=arn:aws:sqs:eu-north-1:657083456875:catalogItemsQueue -c catalogItemsQueueUrl=https://sqs.eu-north-1.amazonaws.com/657083456875/catalogItemsQueue"
+    "cdk:deploy": "cdk deploy --profile my-account --require-approval never -c catalogItemsQueueArn=arn:aws:sqs:eu-north-1:657083456875:catalogItemsQueue -c catalogItemsQueueUrl=https://sqs.eu-north-1.amazonaws.com/657083456875/catalogItemsQueue -c basicAuthorizerArn=arn:aws:lambda:eu-north-1:657083456875:function:basicAuthorizer"
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.161",
